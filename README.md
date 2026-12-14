@@ -1,174 +1,137 @@
-<div align="center">
-
 # HiRS-Agent
 
 ### A Hierarchical Multi-Agent System for Reliable Long-Horizon Remote Sensing Task Solving
 
-**Accepted by ACM Multimedia 2026 (ACM MM 2026)**
+**ACM Multimedia 2026 (MM '26)** · [Paper](https://doi.org/10.1145/3767308.3835311)
 
-[![Conference](https://img.shields.io/badge/ACM%20MM-2026-cb2c31.svg)](https://2026.acmmm.org/)
-[![Paper](https://img.shields.io/badge/Paper-ACM%20MM%202026-4c78a8.svg)](https://doi.org/10.1145/3767308.3835311)
-[![Code](https://img.shields.io/badge/Code-Coming%20Soon-f2a900.svg)](#release-plan)
-[![Task](https://img.shields.io/badge/Task-Remote%20Sensing%20Agents-2f855a.svg)](#overview)
+[Boyang Mu](https://orcid.org/0009-0008-1854-714X)<sup>1</sup>, [Zhiwei Wei](https://orcid.org/0000-0002-3494-3686)<sup>2</sup>, [Mugen Peng](https://orcid.org/0000-0002-4755-7231)<sup>1</sup>, [Wenjia Xu](https://orcid.org/0000-0002-1425-4162)<sup>1,*</sup>
 
-<p>
-  <a href="https://orcid.org/0009-0008-1854-714X">Boyang Mu</a><sup>1</sup>,
-  <a href="https://orcid.org/0000-0002-3494-3686">Zhiwei Wei</a><sup>2</sup>,
-  <a href="https://orcid.org/0000-0002-4755-7231">Mugen Peng</a><sup>1</sup>,
-  <a href="https://orcid.org/0000-0002-1425-4162">Wenjia Xu</a><sup>1,*</sup>
-</p>
+<sup>1</sup>Beijing University of Posts and Telecommunications · <sup>2</sup>Hunan Normal University · <sup>*</sup>Corresponding author
 
-<p>
-  <sup>1</sup>Beijing University of Posts and Telecommunications &nbsp;&nbsp;
-  <sup>2</sup>Hunan Normal University &nbsp;&nbsp;
-  <sup>*</sup>Corresponding author
-</p>
+[Method](#method) · [Quick Start](#quick-start) · [Repository Layout](#repository-layout) · [Paper Results](#paper-results) · [Citation](#citation)
 
-</div>
-
-<p align="center">
-  <img src="assets/hirs-agent-overview.png" alt="HiRS-Agent overview" width="100%">
-</p>
-
-## News
-
-- **2026/08**: HiRS-Agent was accepted by ACM Multimedia 2026.
-- **Coming soon**: Source code, checkpoints, training data, benchmark scripts, and reproduction instructions are being prepared for public release.
+![Overview of the remote sensing workflow and the HiRS-Agent approach](https://raw.githubusercontent.com/IntelliSensing/HiRS-Agent/main/assets/hirs-agent-overview.png)
 
 ## Overview
 
-**HiRS-Agent** is a hierarchical multi-agent system for reliable long-horizon remote sensing (RS) task solving. It is designed for complex RS workflows that require multi-step reasoning, tool invocation, intermediate-result interpretation, and adaptive decision-making across long processing chains.
+HiRS-Agent tackles multi-step remote sensing tasks in which one result becomes the input to the next stage. For example, estimating changes in inundated area can require choosing the correct spectral bands, generating a water mask, and comparing area statistics across dates. Each stage imposes different input requirements, and an incorrect band or mask can affect the final estimate.
 
-Existing monolithic RS agents often suffer from three mismatches:
-
-- **Workflow mismatch**: generic agent templates do not explicitly model stage dependencies in RS workflows.
-- **Knowledge mismatch**: general-purpose LLM backbones are not sufficiently aligned with RS-specific physical, spectral, and statistical knowledge.
-- **Control mismatch**: limited intermediate verification makes early errors propagate into downstream analysis and final reports.
-
-HiRS-Agent addresses these issues with a **Manager-Specialist hierarchy**, **RS-specialized tool execution**, and **verification-guided workflow control**.
+The paper identifies three challenges in monolithic agents. Generic workflows leave dependencies implicit, general-purpose language models lack some of the domain knowledge needed to choose algorithms and inputs, and limited intermediate verification allows early errors to propagate. HiRS-Agent addresses these challenges through a Manager-Specialist hierarchy, task-aligned tool services, and verification-guided control.
 
 ## Method
 
-<p align="center">
-  <img src="assets/hirs-agent-architecture.png" alt="HiRS-Agent system architecture" width="100%">
-</p>
-<p align="center">
-  <em>Overall architecture of HiRS-Agent, including the Manager Layer, Specialist Layer, MCP tool service, Expert-tuning, and VG-HRL optimization.</em>
-</p>
+![HiRS-Agent architecture with the Manager Layer, Specialist Layer, MCP services, and training stages](https://raw.githubusercontent.com/IntelliSensing/HiRS-Agent/main/assets/hirs-agent-architecture.png)
 
-### Manager-Specialist Hierarchy
+### Manager and Specialists
 
-HiRS-Agent follows a two-level collaborative architecture:
+The paper's Orchestrator Agent (OA) decomposes the task, routes subgoals to specialists, and keeps a history of tool calls, outputs, and intermediate evidence. Its step-level verifier checks schema validity, progress toward the subgoal, and physical, spectral, or statistical constraints. A `PASS` supports continuing the workflow, `UNCERTAIN` prompts a cross-check, and `FAIL` can trigger argument repair, rerouting, or replanning.
 
-| Layer | Role | Main Responsibilities |
-| --- | --- | --- |
-| **Manager Layer** | Orchestrator Agent (OA) | Task decomposition, dynamic routing, global memory maintenance, step-level verification, replanning, recovery, and termination control. |
-| **Specialist Layer** | Domain-specialized agents | Subtask reasoning and tool execution over stage-aligned RS tool groups. |
+Each specialist focuses on a different stage of remote sensing analysis. This repository exposes their tools through three dedicated local MCP services.
 
-The Manager Layer maintains a structured global memory containing task context, routing states, execution traces, and intermediate evidence. After each specialist execution, it verifies the result under RS-specific constraints and decides whether to continue, replan, reroute, cross-check, or terminate.
+| Specialist | Registered tools | Typical work |
+| --- | ---: | --- |
+| Surface Parsing Agent (SPA) | 42 | Compute spectral indices, generate masks and regions of interest, and interpret optical or SAR imagery. |
+| Physical Retrieval Agent (PRA) | 18 | Retrieve physical quantities such as land surface temperature, sea ice concentration, and turbidity. Look up index formulas and retrieval requirements. |
+| Statistical Analytics Agent (SAA) | 60 | Aggregate raster measurements, estimate trends, and compare spatial or temporal statistics. |
 
-### RS-Specialized Agents
+The inference code implements shared-model routing, specialist tool calls, bounded retries on tool errors, and evidence-based final responses. The workflow writes a structured JSON trace for inspection. Model-backed perception tools require a configured vision provider. [Tool inventory](docs/tools.md) · [Vision provider setup](docs/perception-provider.md)
 
-The Specialist Layer is organized according to the canonical RS workflow:
+### Training in the Paper
 
-| Specialist | Workflow Stage | Typical Capabilities |
-| --- | --- | --- |
-| **Surface Parsing Agent (SPA)** | Spectral parsing and surface understanding | Object detection, segmentation, ROI/mask generation, spectral-index parsing, and region-level interpretation. |
-| **Physical Retrieval Agent (PRA)** | Physical retrieval and inversion | Quantitative RS product generation, calibration, normalization, inversion, and quality control. |
-| **Statistical Analytics Agent (SAA)** | Spatial/statistical analytics | Data aggregation, cleaning, statistical testing, correlation analysis, metric computation, and report-level comparison. |
-
-This organization reduces cross-domain tool confusion and improves reliability in long-horizon execution.
-
-### Workflow-Aware Training
-
-HiRS-Agent is further optimized with a dedicated training pipeline:
-
-1. **Expert-to-Workflow Alignment Tuning (Expert-tuning)**
-   - **Stage I: Expert Knowledge Injection** injects structured RS knowledge from a taxonomy covering fundamentals of RS, digital image processing, and intelligent interpretation.
-   - **Stage II: Workflow Alignment** aligns natural-language task intent with executable RS processing procedures.
-
-2. **Verification-Guided Hierarchical Reinforcement Learning (VG-HRL)**
-   - Optimizes the Manager Layer with trajectory-level coordination rewards.
-   - Optimizes the Specialist Layer with step-level tool-use rewards.
-   - Combines the two objectives at the loss level under a shared-parameter backbone.
+**Expert-to-Workflow Alignment Tuning** first teaches remote sensing concepts from a taxonomy of domain knowledge, then aligns natural-language requests with executable processing steps. **Verification-Guided Hierarchical Reinforcement Learning (VG-HRL)** trains the shared backbone with trajectory-level coordination rewards for the manager and step-level tool-use rewards for specialists.
 
 <p align="center">
-  <img src="assets/expert-tuning-knowledge.png" alt="Expert-tuning knowledge supervision" width="31%">
-  <img src="assets/expert-tuning-workflow.png" alt="Expert-tuning workflow supervision" width="31%">
-  <img src="assets/rs-expert-benchmark.png" alt="RS-EXPERT-BENCHMARK statistics" width="28%">
-</p>
-<p align="center">
-  <em>Taxonomy-aligned Expert-tuning supervision data and RS-EXPERT-BENCHMARK statistics.</em>
+  <img src="https://raw.githubusercontent.com/IntelliSensing/HiRS-Agent/main/assets/expert-tuning-knowledge.png" alt="Expert knowledge supervision" width="31%">
+  <img src="https://raw.githubusercontent.com/IntelliSensing/HiRS-Agent/main/assets/expert-tuning-workflow.png" alt="Workflow alignment supervision" width="31%">
+  <img src="https://raw.githubusercontent.com/IntelliSensing/HiRS-Agent/main/assets/rs-expert-benchmark.png" alt="RS-EXPERT-BENCHMARK statistics" width="28%">
 </p>
 
-## Key Results
+## Quick Start
 
-HiRS-Agent is evaluated on **Earth-Agent Benchmark (Earth-Bench)** and **ThinkGeo**, following the official protocols and tool interfaces.
+### Install
+
+```bash
+git clone https://github.com/IntelliSensing/HiRS-Agent.git
+cd HiRS-Agent
+conda env create -f environment.yml
+conda activate hirs-agent
+pip install -e .
+```
+
+### Connect a Model
+
+Use a running OpenAI-compatible inference endpoint. Set the server URL and the served model name in `configs/runtime.yaml`. Set the environment variable named by `api_key_env` when the endpoint requires authentication.
+
+```yaml
+endpoint:
+  base_url: http://127.0.0.1:8000/v1
+  model: my-model
+  api_key_env: OPENAI_API_KEY
+```
+
+For local serving, use the model and endpoint setup guide. The examples cover a standalone model and a base model with a LoRA adapter. [Quick-start guide](docs/quickstart.md) · [Configuration](docs/configuration.md) · [Model setup](docs/models.md)
+
+### Run a Query
+
+Put aligned red and near-infrared GeoTIFFs at `scene_001/red.tif` and `scene_001/nir.tif` under your data root. Then run:
+
+```bash
+hirs-agent validate
+hirs-agent run --data-root /path/to/data \
+  --question "Calculate NDVI using scene_001/red.tif and scene_001/nir.tif under the configured data root. Save it as scene_001/ndvi.tif and report its mean."
+```
+
+The workflow starts the three MCP services as needed. By default it stores generated rasters in `runtime/outputs/` and JSON traces in `runtime/traces/`. From a source checkout with dependencies installed, `python main.py validate` and `python main.py run` accept the same options as the installed CLI. [Data layout](examples/data-layout.md) · [Python example](examples/run_query.py)
+
+To launch a single MCP server over stdio, run `hirs-agent tools serve SPA`, `hirs-agent tools serve PRA`, or `hirs-agent tools serve SAA`. To run the tests in the Conda environment, use `python -m pytest`.
+
+## Repository Layout
+
+| Path | Contents |
+| --- | --- |
+| `main.py` | CLI entry point for a source checkout. |
+| `src/hirs_agent/agents/` | Supervisor, three specialist agents, role prompts, and the tool-use loop. |
+| `src/hirs_agent/workflow/` | LangGraph routing, shared workflow state, and trace recording. |
+| `src/hirs_agent/tool_servers/` | The SPA, PRA, and SAA MCP services, shared raster utilities, and perception providers. |
+| `configs/` | Inference endpoint, model profiles, MCP services, and provider settings. |
+| `docs/`, `examples/`, `tests/` | Usage guides, sample integration, and workflow and tool tests. |
+
+This repository provides the inference implementation. To reproduce the paper's benchmark scores, supply the corresponding model weights, benchmark data, tool backends, and evaluation scripts. Training data and recipes are separate research artifacts.
+
+## Paper Results
+
+The following scores come from the experiments reported in the paper. [ACM paper](https://doi.org/10.1145/3767308.3835311)
 
 ### Earth-Bench
 
-| Model | Tool-In-Order AP/IF | Tool-Exact-Match AP/IF | Param-Match AP/IF | Accuracy AP/IF |
-| --- | --- | --- | --- | --- |
+| Model | Tool-In-Order AP / IF | Tool-Exact-Match AP / IF | Param-Match AP / IF | Accuracy AP / IF |
+| --- | ---: | ---: | ---: | ---: |
 | Qwen3-4B | 1.32 / 10.89 | 0.00 / 8.63 | 0.00 / 4.21 | 15.73 / 10.08 |
-| **HiRS-Agent (Qwen3-4B)** | **41.10 / 46.34** | **31.67 / 34.64** | **19.54 / 20.81** | **43.95 / 45.56** |
+| HiRS-Agent (Qwen3-4B) | 41.10 / 46.34 | 31.67 / 34.64 | 19.54 / 20.81 | 43.95 / 45.56 |
 | HiRS-Agent (Qwen3-8B) | 45.94 / 53.10 | 37.50 / 43.98 | 20.82 / 26.83 | 48.39 / 53.62 |
-
-HiRS-Agent substantially improves ordered tool use, exact tool matching, parameter matching, and final-task accuracy on lightweight open-source backbones.
 
 ### ThinkGeo
 
 | Model | Inst. | Tool. | Arg. | Ans. | Ans_I |
-| --- | --- | --- | --- | --- | --- |
+| --- | ---: | ---: | ---: | ---: | ---: |
 | Qwen3-4B | 18.35 | 8.54 | 1.24 | 6.07 | 7.79 |
-| **HiRS-Agent (Qwen3-4B)** | **73.73** | **47.87** | **8.51** | **11.28** | **13.77** |
+| HiRS-Agent (Qwen3-4B) | 73.73 | 47.87 | 8.51 | 11.28 | 13.77 |
 | Qwen3-8B | 20.98 | 13.36 | 3.26 | 7.67 | 8.68 |
 | HiRS-Agent (Qwen3-8B) | 77.97 | 59.57 | 11.70 | 12.09 | 14.75 |
 
-The results show that HiRS-Agent transfers across different RS tool environments and improves both step-level execution fidelity and end-to-end answer quality.
-
 ### RS Expertise and General Capability
 
-Expert-tuning improves RS expertise while largely preserving general capability:
+| Qwen3-4B variant | RS In-Domain | RS Out-Domain | RS Overall | MMLU-Redux | MATH-500 | Multi-IF |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base | 76.43 | 72.42 | 73.35 | 66.57 | 67.80 | 58.35 |
+| Prompt | 80.13 | 76.54 | 77.37 | 66.53 | 67.60 | 58.30 |
+| Expert-tuning | 95.84 | 85.13 | 87.60 | 66.80 | 66.20 | 55.53 |
 
-| Model | RS In-Domain | RS Out-Domain | RS Overall | MMLU-Redux | MATH-500 | Multi-IF |
-| --- | --- | --- | --- | --- | --- | --- |
-| Qwen3-4B Base | 76.43 | 72.42 | 73.35 | 66.57 | 67.80 | 58.35 |
-| Qwen3-4B Prompt | 80.13 | 76.54 | 77.37 | 66.53 | 67.60 | 58.30 |
-| **Qwen3-4B Expert-tuning** | **95.84** | **85.13** | **87.60** | **66.80** | 66.20 | 55.53 |
+## Tool Attribution
 
-## Current Repository Status
-
-This repository currently serves as the official project homepage and release tracker. The public implementation is not included yet and will be released after final packaging.
-
-```text
-HiRS-Agent/
-├── assets/
-│   ├── hirs-agent-overview.png
-│   ├── hirs-agent-architecture.png
-│   ├── expert-tuning-knowledge.png
-│   ├── expert-tuning-workflow.png
-│   └── rs-expert-benchmark.png
-└── README.md
-```
-
-## Release Plan
-
-- [ ] Camera-ready paper link and metadata
-- [ ] Inference and evaluation code
-- [ ] Manager-Specialist agent framework
-- [ ] MCP tool service interface and tool registry
-- [ ] Expert-tuning training recipes
-- [ ] VG-HRL training recipes
-- [ ] Model checkpoints and LoRA adapters
-- [ ] Data preparation and benchmark instructions
-- [ ] Example cases, logs, and qualitative visualizations
-- [ ] Reproducible environment configuration
-
-Please watch this repository for release updates.
+HiRS-Agent adapts spectral index, perception, inversion, statistics, and analysis tools from OpenDataLab's Earth-Agent and organizes them into its three specialist services. [Upstream repository](https://github.com/opendatalab/Earth-Agent) · [Upstream MIT license](https://github.com/opendatalab/Earth-Agent/blob/main/LICENSE) · [License notices](LICENSE)
 
 ## Citation
-
-If you find HiRS-Agent useful, please cite our paper:
 
 ```bibtex
 @inproceedings{mu2026hirsagent,
@@ -177,14 +140,8 @@ If you find HiRS-Agent useful, please cite our paper:
   booktitle = {Proceedings of the 34th ACM International Conference on Multimedia (MM '26)},
   year      = {2026},
   location  = {Rio de Janeiro, Brazil},
-  doi       = {10.1145/3767308.3835311},
-  isbn      = {979-8-4007-2213-4/2026/11}
+  doi       = {10.1145/3767308.3835311}
 }
 ```
 
-## Contact
-
-For questions or feedback, please open an issue or contact the authors:
-
-- Boyang Mu: muboyang@bupt.edu.cn
-- Wenjia Xu: xuwenjia@bupt.edu.cn
+For questions or feedback, open an issue or contact Boyang Mu (muboyang@bupt.edu.cn) or Wenjia Xu (xuwenjia@bupt.edu.cn). [GitHub Issues](https://github.com/IntelliSensing/HiRS-Agent/issues)

@@ -1,0 +1,3 @@
+perception:
+  provider: disabled
+  options: {}

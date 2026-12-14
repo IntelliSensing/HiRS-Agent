@@ -1,0 +1,8 @@
+categories:
+  SPA:
+    module: hirs_agent.tool_servers.spa
+  PRA:
+    module: hirs_agent.tool_servers.pra
+  SAA:
+    module: hirs_agent.tool_servers.saa
+output_dir: runtime/outputs

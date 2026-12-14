@@ -1,0 +1,14 @@
+models:
+  custom_model:
+    format: merged
+    path: models/my-model
+    serve_name: my-model
+  custom_base:
+    format: base
+    path: models/my-base-model
+    serve_name: my-base-model
+  custom_adapter:
+    format: peft_adapter
+    base_model: custom_base
+    adapter_path: models/adapters/my-adapter
+    serve_name: my-adapter
